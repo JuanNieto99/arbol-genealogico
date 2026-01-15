@@ -1,0 +1,249 @@
+<div class="toolbar">
+  <div class="title">Árbol Genealógico</div>
+  <div class="spacer"></div>
+  <button class="btn primary" *ngIf="!authorized" (click)="openAuth()">Ingresar</button>
+  <button class="btn primary" *ngIf="authorized" (click)="openAuth()">Crear</button>
+  <button class="btn" *ngIf="authorized" (click)="openEditAuth()">Editar</button>
+  <button class="btn" (click)="exportPng()">Exportar PNG</button>
+  <button class="btn" (click)="openDeleteAuth()">Eliminar</button>
+  <button class="btn" *ngIf="authorized" (click)="logout()">Cerrar sesión</button>
+  
+</div>
+
+<div class="tree-container" [style.width.px]="containerWidth" [style.height.px]="containerHeight">
+  <svg class="links" [attr.width]="containerWidth" [attr.height]="containerHeight">
+    <path *ngFor="let l of links" [attr.d]="pathFor(l)" class="link"></path>
+  </svg>
+
+  <div class="nodes">
+    <div class="person-card"
+         *ngFor="let n of nodes"
+         [style.left.px]="n.x"
+         [style.top.px]="n.y"
+         [ngClass]="{ male: n.person.gender === 'M', female: n.person.gender === 'F', adopted: n.person.adopted }">
+      <div class="card-actions">
+        <button class="icon-btn edit" title="Editar" aria-label="Editar" (click)="editPerson(n.person)">✎</button>
+        <button class="icon-btn danger" title="Eliminar" aria-label="Eliminar" (click)="deletePersonPrompt(n.person)">🗑</button>
+      </div>
+      <img class="avatar"
+           [src]="n.person.imageUrl || defaultImage()"
+           (error)="onImgError($event, n.person)"
+           (click)="openPhoto(n.person)"
+           title="Ver foto"
+           aria-label="Ver foto"
+           alt="foto" />
+      <div class="name">
+        <span class="gender" *ngIf="n.person.gender === 'M'">♂</span>
+        <span class="gender" *ngIf="n.person.gender === 'F'">♀</span>
+        {{ n.person.firstName }} {{ n.person.lastName }}
+      </div>
+      <div class="nick" *ngIf="n.person.nicknames?.length">Apodos: {{ n.person.nicknames!.join(', ') }}</div>
+      <div class="dates">
+        <span *ngIf="n.person.birthDate">Nac.: {{ n.person.birthDate }}</span>
+        <span *ngIf="n.person.deathDate"> • Fallec.: {{ n.person.deathDate }}</span>
+        <ng-container *ngIf="n.person.deathDate">
+          <span *ngIf="ageAtDeath(n.person) as a"> • Edad al fallecer: {{ a }} años</span>
+        </ng-container>
+        <ng-container *ngIf="!n.person.deathDate">
+          <span *ngIf="ageCurrent(n.person) as ac"> • Edad: {{ ac }} años</span>
+        </ng-container>
+      </div>
+      <div class="adopted-badge" *ngIf="n.person.adopted">Adoptado</div>
+      <div class="bio" *ngIf="n.person.bio" [title]="n.person.bio">{{ n.person.bio }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Photo viewer modal -->
+<div class="modal" *ngIf="showPhoto" (click)="closePhoto()">
+  <div class="modal-content photo-modal" (click)="$event.stopPropagation()">
+    <img class="photo-img" [src]="photoSrc" (error)="photoSrc = defaultImage()" alt="foto" />
+    <div class="actions">
+      <button class="btn" (click)="closePhoto()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Auth modal -->
+<div class="modal" *ngIf="showAuth">
+  <div class="modal-content">
+    <h3>Ingresa el código de hoy <span class="today">({{ todayStr }})</span></h3>
+    <input class="code-input" [(ngModel)]="inputCode" placeholder="Ingresa tu código" type="tel" inputmode="numeric" autocomplete="one-time-code" />
+    <div class="actions">
+      <button class="btn primary" (click)="tryUnlock()">Validar</button>
+      <button class="btn" (click)="showAuth=false; inputCode=''">Cancelar</button>
+    </div>
+  </div>
+  
+</div>
+
+<!-- Editor modal: Agregar persona -->
+<div class="modal" *ngIf="showEditor">
+  <div class="modal-content editor-modal">
+    <h3>Agregar persona</h3>
+    <form (ngSubmit)="saveNewPerson()" class="needs-validation" novalidate>
+      <div class="row g-3">
+        <div class="col-12 col-md-6">
+          <label class="form-label">Nombre <span class="req">*</span></label>
+          <input class="form-control" [(ngModel)]="firstName" name="firstName" required aria-required="true" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Apellidos</label>
+          <input class="form-control" [(ngModel)]="lastName" name="lastName" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label d-block">Sexo <span class="req">*</span></label>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="gender" id="gM" [value]="'M'" [(ngModel)]="gender" required aria-required="true">
+            <label class="form-check-label" for="gM">Masculino</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="gender" id="gF" [value]="'F'" [(ngModel)]="gender" required aria-required="true">
+            <label class="form-check-label" for="gF">Femenino</label>
+          </div>
+        </div>
+        <div class="col-12 col-md-6 d-flex align-items-end">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="adoptedNew" [(ngModel)]="adopted" name="adopted">
+            <label class="form-check-label" for="adoptedNew">Adoptado</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Apodos (separados por coma)</label>
+          <input class="form-control" [(ngModel)]="nicknamesInput" name="nicknames" />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Descripción</label>
+          <textarea class="form-control" [(ngModel)]="bio" name="bio"></textarea>
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Nacimiento</label>
+          <input class="form-control" [(ngModel)]="birthDate" name="birthDate" type="date" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Fallecimiento</label>
+          <input class="form-control" [(ngModel)]="deathDate" name="deathDate" type="date" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Foto (subir)</label>
+          <input class="form-control" type="file" accept="image/*" (change)="onFileSelected($event)" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Madre <span class="req">*</span></label>
+          <select class="form-select" [(ngModel)]="motherId" name="motherId" required aria-required="true">
+            <option [ngValue]="undefined">— Sin madre —</option>
+            <option *ngFor="let p of people" [ngValue]="p.id" 
+              [hidden]="p.gender && p.gender !== 'F'">{{ p.firstName }} {{ p.lastName }}</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Padre <span class="req">*</span></label>
+          <select class="form-select" [(ngModel)]="fatherId" name="fatherId" required aria-required="true">
+            <option [ngValue]="undefined">— Sin padre —</option>
+            <option *ngFor="let p of people" [ngValue]="p.id"
+              [hidden]="p.gender && p.gender !== 'M'">{{ p.firstName }} {{ p.lastName }}</option>
+          </select>
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2">
+          <button type="submit" class="btn btn-primary" [disabled]="!firstName || !gender || !motherId || !fatherId">Guardar</button>
+          <button type="button" class="btn btn-secondary" (click)="showEditor=false">Cancelar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+  
+</div>
+
+<!-- Auth modal para Editar -->
+<div class="modal" *ngIf="showEditAuth">
+  <div class="modal-content">
+    <h3>Editar personas <span class="today">({{ todayStr }})</span></h3>
+    <input class="code-input" [(ngModel)]="inputEditCode" placeholder="Ingresa tu código" type="tel" inputmode="numeric" autocomplete="one-time-code" />
+    <div class="actions">
+      <button class="btn primary" (click)="tryUnlockEdit()">Validar</button>
+      <button class="btn" (click)="showEditAuth=false; inputEditCode=''">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Editor modal: Editar persona -->
+<div class="modal" *ngIf="showEditModal">
+  <div class="modal-content editor-modal">
+    <h3>Editar persona</h3>
+    <form (ngSubmit)="saveEditPerson()" class="needs-validation" novalidate>
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label">Selecciona persona</label>
+          <select class="form-select" [(ngModel)]="editId" name="editId" (change)="onSelectEdit()">
+            <option [ngValue]="undefined">— Selecciona —</option>
+            <option *ngFor="let p of people" [ngValue]="p.id">{{ p.firstName }} {{ p.lastName }}</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Nombre <span class="req">*</span></label>
+          <input class="form-control" [(ngModel)]="editFirstName" name="editFirstName" required aria-required="true" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Apellidos</label>
+          <input class="form-control" [(ngModel)]="editLastName" name="editLastName" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label d-block">Sexo <span class="req">*</span></label>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="editGender" id="egM" [value]="'M'" [(ngModel)]="editGender" required aria-required="true">
+            <label class="form-check-label" for="egM">Masculino</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="editGender" id="egF" [value]="'F'" [(ngModel)]="editGender" required aria-required="true">
+            <label class="form-check-label" for="egF">Femenino</label>
+          </div>
+        </div>
+        <div class="col-12 col-md-6 d-flex align-items-end">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="adoptedEdit" [(ngModel)]="editAdopted" name="editAdopted">
+            <label class="form-check-label" for="adoptedEdit">Adoptado</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Apodos (separados por coma)</label>
+          <input class="form-control" [(ngModel)]="editNicknamesInput" name="editNicknamesInput" />
+        </div>
+        <div class="col-12">
+          <label class="form-label">Descripción</label>
+          <textarea class="form-control" [(ngModel)]="editBio" name="editBio"></textarea>
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Nacimiento</label>
+          <input class="form-control" [(ngModel)]="editBirthDate" name="editBirthDate" type="date" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Fallecimiento</label>
+          <input class="form-control" [(ngModel)]="editDeathDate" name="editDeathDate" type="date" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Foto (subir)</label>
+          <input class="form-control" type="file" accept="image/*" (change)="onFileSelectedEdit($event)" />
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Madre <span class="req">*</span></label>
+          <select class="form-select" [(ngModel)]="editMotherId" name="editMotherId" required aria-required="true">
+            <option [ngValue]="undefined">— Sin madre —</option>
+            <option *ngFor="let p of people" [ngValue]="p.id" [hidden]="p.gender && p.gender !== 'F'">{{ p.firstName }} {{ p.lastName }}</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Padre <span class="req">*</span></label>
+          <select class="form-select" [(ngModel)]="editFatherId" name="editFatherId" required aria-required="true">
+            <option [ngValue]="undefined">— Sin padre —</option>
+            <option *ngFor="let p of people" [ngValue]="p.id" [hidden]="p.gender && p.gender !== 'M'">{{ p.firstName }} {{ p.lastName }}</option>
+          </select>
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-danger me-auto" (click)="deleteCurrentPerson()" [disabled]="!editId">Eliminar</button>
+          <button type="submit" class="btn btn-primary" [disabled]="!editId || !editFirstName || !editGender || !editMotherId || !editFatherId">Guardar cambios</button>
+          <button type="button" class="btn btn-secondary" (click)="showEditModal=false">Cerrar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
