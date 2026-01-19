@@ -1,0 +1,48 @@
+[
+  {
+    "id": "A1b2C3d4E5",
+    "firstName": "María",
+    "lastName": "García",
+    "gender": "F",
+    "adopted": false,
+    "nicknames": ["Mari"],
+    "bio": "Matriarca de la familia.",
+    "birthDate": "1950-05-14",
+    "imageUrl": ""
+  },
+  {
+    "id": "F6g7H8i9J0",
+    "firstName": "José",
+    "lastName": "López",
+    "gender": "M",
+    "adopted": false,
+    "nicknames": ["Pepe"],
+    "bio": "Patriarca de la familia.",
+    "birthDate": "1948-11-02",
+    "imageUrl": ""
+  },
+  {
+    "id": "K1L2M3N4O5",
+    "firstName": "Ana",
+    "lastName": "López García",
+    "gender": "F",
+    "adopted": false,
+    "nicknames": [],
+    "bio": "Hija mayor.",
+    "birthDate": "1975-03-20",
+    "motherId": "A1b2C3d4E5",
+    "fatherId": "F6g7H8i9J0",
+    "imageUrl": ""
+  },
+  {
+    "id": "P6Q7R8S9T0",
+    "firstName": "Carlos",
+    "lastName": "López García",
+    "gender": "M",
+    "adopted": false,
+    "birthDate": "1978-07-10",
+    "motherId": "A1b2C3d4E5",
+    "fatherId": "F6g7H8i9J0",
+    "imageUrl": ""
+  }
+]
